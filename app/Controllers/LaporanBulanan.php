@@ -504,6 +504,42 @@ class LaporanBulanan extends CustomController
   }
 
   /**
+   * Toggle status laporan (draft <-> final)
+   */
+  public function toggleStatus()
+  {
+    $id = $this->request->getPost('id');
+    $newStatus = $this->request->getPost('status');
+
+    $laporan = $this->laporanModel->find($id);
+
+    if (!$laporan) {
+      return $this->response->setJSON([
+        'success' => false,
+        'message' => 'Laporan tidak ditemukan'
+      ]);
+    }
+
+    $guru_id = session()->get('user_id');
+    $roles = session()->get('roles');
+
+    if ($laporan['dibuat_oleh'] != $guru_id && !in_array('3', $roles)) {
+      return $this->response->setJSON([
+        'success' => false,
+        'message' => 'Anda tidak memiliki akses untuk mengubah status laporan ini'
+      ]);
+    }
+
+    $laporan['status'] = $newStatus;
+    $this->laporanModel->update($id, $laporan);
+
+    return $this->response->setJSON([
+      'success' => true,
+      'message' => 'Status laporan berhasil diubah'
+    ]);
+  }
+
+  /**
    * Download/Print PDF laporan per santri (non-custom, dipakai di tempat lain)
    */
   public function downloadPDFPerSantri($laporan_id, $santri_id)

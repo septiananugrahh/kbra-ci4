@@ -224,6 +224,7 @@ $routes->post('laporan-bulanan/preview-pdf-direct', 'LaporanBulanan::previewPdfD
 $routes->post('laporan-bulanan/preview-pdf-direct-santri', 'LaporanBulanan::previewPdfDirectSantri');
 $routes->post('laporan-bulanan/generate-pdf', 'LaporanBulanan::generateCustomPdf');
 $routes->post('laporan-bulanan/generate-pdf-santri', 'LaporanBulanan::generateCustomPdfSantri');
+  $routes->post('laporan-bulanan/toggle-status', 'LaporanBulanan::toggleStatus');
 
 // end laporan bulanan
 // end laporan bulanan

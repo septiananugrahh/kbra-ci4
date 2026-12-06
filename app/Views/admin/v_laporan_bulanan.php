@@ -234,6 +234,45 @@
     $(document).on('click', '.btn-edit-laporan', handleEdit);
     $(document).on('click', '.btn-print-laporan', handlePrint);
     $(document).on('click', '.btn-delete-laporan', showDeleteModal);
+
+  // Toggle status handler
+  $(document).on('click', '.btn-toggle-status', function() {
+  const id = $(this).data('id');
+  const currentStatus = $(this).data('status');
+  const newStatus = currentStatus === 'draft' ? 'final' : 'draft';
+  const $btn = $(this);
+
+  Swal.fire({
+  title: 'Ubah Status?',
+  text: currentStatus === 'draft' ? 'Ubah ke Siap Cetak?' : 'Kembalikan ke Draft?',
+  icon: 'question',
+  showCancelButton: true,
+  confirmButtonColor: newStatus === 'final' ? '#28a745' : '#ffc107',
+  cancelButtonColor: '#6c757d',
+  confirmButtonText: 'Ya',
+  cancelButtonText: 'Batal'
+  }).then((result) => {
+  if (result.isConfirmed) {
+  $.ajax({
+  url: BASE_URL + 'laporan-bulanan/toggle-status',
+  type: 'POST',
+  data: { id: id, status: newStatus },
+  dataType: 'json',
+  success: function(response) {
+  if (response.success) {
+  Swal.fire({ icon: 'success', title: 'Berhasil', text: response.message, timer: 1500, showConfirmButton: false });
+  dataTable.ajax.reload(null, false);
+  } else {
+  Swal.fire({ icon: 'error', title: 'Gagal', text: response.message });
+  }
+  },
+  error: function() {
+  Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan.' });
+  }
+  });
+  }
+  });
+  });
   });
 
   function initDataTable() {
@@ -310,9 +349,17 @@
     html += `<a href="${BASE_URL}laporan-bulanan/edit/${data.id}" class="btn btn-sm btn-info btn-edit-laporan" title="Edit">
               <i class="ri-edit-line"></i>
             </a>`;
-    html += `<button type="button" class="btn btn-sm btn-success btn-print-laporan" 
+    html += `<button type="button" class="btn btn-sm btn-primary btn-print-laporan" 
               data-id="${data.id}" title="Print PDF">
               <i class="ri-printer-line"></i>
+            </button>`;
+
+    // Toggle status button (draft <-> siap cetak)
+    const statusClass = 'btn-secondary';
+    const statusText = data.status === 'draft' ? 'Siap Cetak' : 'Draft';
+    html += `<button type="button" class="btn btn-sm ${statusClass} btn-toggle-status"
+              data-id="${data.id}" data-status="${data.status}" title="Ubah status ke ${statusText}">
+              <i class="ri-check-line"></i>
             </button>`;
 
     if (isOwner) {
@@ -352,7 +399,7 @@
                   </a>
                 </div>`;
     content += `<div class="col-6">
-                  <button type="button" class="btn btn-lg btn-success w-100 btn-print-laporan" 
+                  <button type="button" class="btn btn-lg btn-primary w-100 btn-print-laporan" 
                           data-id="${data.id}">
                     <i class="ri-printer-line"></i> Print
                   </button>
