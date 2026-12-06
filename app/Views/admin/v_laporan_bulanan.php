@@ -29,6 +29,10 @@
       grid-template-columns: 1fr;
     }
   }
+
+  .swal2-container {
+    z-index: 10000 !important;
+  }
 </style>
 
 <div class="container-fluid">

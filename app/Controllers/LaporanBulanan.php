@@ -132,6 +132,11 @@ class LaporanBulanan extends CustomController
 
     if ($mode === 'manual') {
 
+      // Manual mode: bulan wajib dipilih
+      if (empty($bulan)) {
+        return $this->response->setJSON(['success' => false, 'message' => 'Pilih bulan terlebih dahulu!']);
+      }
+
       // Manual mode: filter by modulajar_ids
       if (!is_array($modulajarIds) || empty($modulajarIds)) {
         return $this->response->setJSON(['success' => false, 'message' => 'Pilih minimal satu pekan terlebih dahulu!']);
