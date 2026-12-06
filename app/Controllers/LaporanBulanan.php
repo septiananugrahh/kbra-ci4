@@ -15,6 +15,7 @@ use App\Models\AsesmenChecklistModel;
 use App\Models\AsesmenAnekdotModel;
 use App\Models\AsesmenHasilKaryaModel;
 use App\Models\AsesmenFotoBerseriModel;
+use App\Models\ModulAjarModel;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
@@ -99,58 +100,104 @@ class LaporanBulanan extends CustomController
 
   /**
    * Generate laporan bulanan baru dari data asesmen
+   * Mode: auto (filter by bulan) or manual (filter by pekan modulajar)
    */
   public function generate()
   {
-    $bulan = $this->request->getPost('bulan');
+    $mode = $this->request->getPost('mode') ?? 'auto';
+    $bulan = $this->request->getPost('bulan') ?? '';
+    $modulajarIds = $this->request->getPost('modulajar_ids') ?? [];
+
     $kelas_id = session()->get('kelas_id');
     $tahun = session()->get('tahun');
     $semester = session()->get('semester');
     $guru_id = session()->get('user_id');
 
     $bulanIndo = [
-      "01" => "Januari",
-      "02" => "Februari",
-      "03" => "Maret",
-      "04" => "April",
-      "05" => "Mei",
-      "06" => "Juni",
-      "07" => "Juli",
-      "08" => "Agustus",
-      "09" => "September",
-      "10" => "Oktober",
-      "11" => "November",
-      "12" => "Desember"
+      "01" => "Januari", "02" => "Februari", "03" => "Maret",
+      "04" => "April", "05" => "Mei", "06" => "Juni",
+      "07" => "Juli", "08" => "Agustus", "09" => "September",
+      "10" => "Oktober", "11" => "November", "12" => "Desember"
     ];
 
-    $existingLaporan = $this->laporanModel->isLaporanExist($kelas_id, $bulan, $tahun, $semester);
-    if ($existingLaporan) {
-      return $this->response->setJSON([
-        'success' => false,
-        'message' => 'Laporan untuk bulan ' . $bulanIndo[$bulan] . ' sudah ada!'
-      ]);
-    }
-
+    // Ambil semua data asesmen untuk kelas
     $dataLaporanChecklist = $this->asesmenChecklistModel->getChecklistDetailWithSantri($kelas_id);
     $dataLaporanAnekdot = $this->asesmenAnekdotModel->getAnekdotDetailWithSantri($kelas_id);
     $dataLaporanHastaKarya = $this->asesmenKaryaModel->getHastaKaryaDetailWithSantri($kelas_id);
     $dataLaporanFotoBerseri = $this->asesmenFotoModel->getFotoBerseriDetailWithSantri($kelas_id);
 
-    $filteredData = $this->filterDataByMonth(
-      $bulanIndo[$bulan],
-      $dataLaporanChecklist,
-      $dataLaporanAnekdot,
-      $dataLaporanHastaKarya,
-      $dataLaporanFotoBerseri
-    );
+    $filteredData = ['checklist' => [], 'anekdot' => [], 'hastakarya' => [], 'fotoberseri' => []];
+    $namaBulan = '';
+    $message = '';
 
-    if (
-      empty($filteredData['checklist']) && empty($filteredData['anekdot']) &&
-      empty($filteredData['hastakarya']) && empty($filteredData['fotoberseri'])
-    ) {
+    if ($mode === 'manual') {
+
+      // Manual mode: filter by modulajar_ids
+      if (!is_array($modulajarIds) || empty($modulajarIds)) {
+        return $this->response->setJSON(['success' => false, 'message' => 'Pilih minimal satu pekan terlebih dahulu!']);
+      }
+
+      // Ambil modul ajar yang dipilih
+      $modulAjarModel = new ModulAjarModel();
+      $selectedModulAjar = [];
+      foreach ($modulajarIds as $modulAjarId) {
+        $modul = $modulAjarModel->find($modulAjarId);
+        if ($modul) {
+          $selectedModulAjar[] = $modul;
+        }
+      }
+
+      if (empty($selectedModulAjar)) {
+        return $this->response->setJSON(['success' => false, 'message' => 'Tidak ada pekan modul ajar yang ditemukan!']);
+      }
+
+      // Filter data berdasarkan modul_ajar_id
+      foreach ($selectedModulAjar as $modul) {
+        $modulId = $modul['id'];
+        foreach ($dataLaporanChecklist as $item) {
+          if ($item['modul_ajar_id'] == $modulId) {
+            $filteredData['checklist'][] = $item;
+          }
+        }
+        foreach ($dataLaporanAnekdot as $item) {
+          if ($item['modul_ajar_id'] == $modulId) {
+            $filteredData['anekdot'][] = $item;
+          }
+        }
+        foreach ($dataLaporanHastaKarya as $item) {
+          if ($item['modul_ajar_id'] == $modulId) {
+            $filteredData['hastakarya'][] = $item;
+          }
+        }
+        foreach ($dataLaporanFotoBerseri as $item) {
+          if ($item['modul_ajar_id'] == $modulId) {
+            $filteredData['fotoberseri'][] = $item;
+          }
+        }
+      }
+
+      $bulanIndoName = $bulanIndo[$bulan] ?? $bulan;
+      $namaBulan = $bulanIndoName . '(Manual)';
+      $message = 'Laporan bulanan berhasil dibuat dari ' . count($selectedModulAjar) . ' pekan modul ajar!';
+
+    } else {
+
+      // Auto mode: filter by bulan
+      if (empty($bulan)) {
+        return $this->response->setJSON(['success' => false, 'message' => 'Pilih bulan terlebih dahulu!']);
+      }
+
+      $bulanIndoName = $bulanIndo[$bulan] ?? $bulan;
+      $filteredData = $this->filterDataByMonth($bulanIndoName, $dataLaporanChecklist, $dataLaporanAnekdot, $dataLaporanHastaKarya, $dataLaporanFotoBerseri);
+      $namaBulan = $bulanIndoName;
+      $message = 'Laporan bulan ' . $bulanIndoName . ' berhasil dibuat!';
+
+    }
+
+    if (empty($filteredData['checklist']) && empty($filteredData['anekdot']) && empty($filteredData['hastakarya']) && empty($filteredData['fotoberseri'])) {
       return $this->response->setJSON([
         'success' => false,
-        'message' => 'Tidak ada data asesmen untuk bulan ' . $bulanIndo[$bulan]
+        'message' => $mode === 'manual' ? 'Tidak ada data asesmen untuk pekan yang dipilih' : 'Tidak ada data asesmen untuk bulan ini'
       ]);
     }
 
@@ -159,7 +206,7 @@ class LaporanBulanan extends CustomController
       'bulan' => $bulan,
       'tahun' => $tahun,
       'semester' => $semester,
-      'nama_bulan' => $bulanIndo[$bulan],
+      'nama_bulan' => $namaBulan,
       'dibuat_oleh' => $guru_id,
       'status' => 'draft'
     ];
@@ -171,16 +218,11 @@ class LaporanBulanan extends CustomController
 
     return $this->response->setJSON([
       'success' => true,
-      'message' => 'Laporan bulan ' . $bulanIndo[$bulan] . ' berhasil dibuat!',
+      'message' => $message,
       'laporan_id' => $laporan_id
     ]);
   }
 
-  /**
-   * Filter data asesmen berdasarkan bulan
-   * Logging debug dibungkus flag $this->debugFilterLog supaya tidak membebani
-   * proses generate saat production (ratusan log_message() per generate itu mahal).
-   */
   private function filterDataByMonth($bulanNama, $dataChecklist, $dataAnekdot, $dataHastaKarya, $dataFotoBerseri)
   {
     $result = ['checklist' => [], 'anekdot' => [], 'hastakarya' => [], 'fotoberseri' => []];

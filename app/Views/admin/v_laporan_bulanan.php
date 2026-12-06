@@ -98,17 +98,42 @@
       </div>
       <div class="modal-body">
         <div class="mb-3">
+          <label class="form-label">Mode Generate <span class="text-danger">*</span></label>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="generate_mode" id="mode-auto" value="auto" checked>
+            <label class="form-check-label" for="mode-auto">
+              <strong>Otomatis</strong> — Berdasarkan bulan (seperti biasa)
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="generate_mode" id="mode-manual" value="manual">
+            <label class="form-check-label" for="mode-manual">
+              <strong>Manual</strong> — Pilih pekan dari Modul Ajar
+            </label>
+          </div>
+        </div>
+
+        <div class="mb-3" id="auto-mode-fields">
           <label for="bulan" class="form-label">Pilih Bulan <span class="text-danger">*</span></label>
           <select id="bulan" class="form-select">
             <option value="">-- Pilih Bulan --</option>
           </select>
         </div>
-        <div class="alert alert-info">
-          <small>
-            <i class="ri-information-line"></i>
-            Sistem akan mengambil semua data asesmen (Checklist, Anekdot, Hasta Karya, Foto Berseri)
-            dari bulan yang dipilih dan menyalinnya ke laporan bulanan. Data asli tidak akan berubah.
-          </small>
+
+        <div class="mb-3 d-none" id="manual-mode-fields">
+          <label for="bulan-manual" class="form-label">Pilih Bulan <span class="text-danger">*</span></label>
+          <select id="bulan-manual" class="form-select">
+            <option value="">-- Pilih Bulan --</option>
+          </select>
+          <div class="mt-2">
+            <label class="form-label">Pilih Pekan <span class="text-danger">*</span></label>
+            <div id="modulajar-week-list">
+              <div class="text-muted small"><i class="ri-loader-4-line ri-spin"></i> Memuat daftar pekan...</div>
+            </div>
+            <small class="text-muted">
+              Pilih satu atau beberapa pekan modulajar untuk di-generate laporan. Sistem akan mengambil data asesmen (Checklist, Anekdot, Hasta Karya, Foto Berseri) dari pekan-pekan yang dipilih.
+            </small>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -166,17 +191,37 @@
     // Initialize DataTable
     initDataTable();
 
-    // Populate bulan dropdown
+    // Populate bulan dropdowns
     populateBulanDropdown();
 
     // Button generate laporan
     $('#btn-generate-laporan').on('click', function() {
-      $('#bulan').val('');
       $('#modalGenerateLaporan').modal('show');
     });
 
     // Confirm generate
     $('#btn-confirm-generate').on('click', handleGenerate);
+
+    // Toggle mode fields
+    $('input[name="generate_mode"]').on('change', function() {
+      if ($(this).val() === 'manual') {
+        $('#auto-mode-fields').addClass('d-none');
+        $('#manual-mode-fields').removeClass('d-none');
+        if ($('#modulajar-week-list .form-check-input').length === 0) {
+          populateModulajarWeeks();
+        }
+      } else {
+        $('#auto-mode-fields').removeClass('d-none');
+        $('#manual-mode-fields').addClass('d-none');
+      }
+    });
+
+    // Load weeks when modal opens in manual mode
+    $('#modalGenerateLaporan').on('shown.bs.modal', function() {
+      if ($('#mode-manual').is(':checked') && $('#modulajar-week-list .form-check-input').length === 0) {
+        populateModulajarWeeks();
+      }
+    });
 
     // Confirm delete
     $('#btn-confirm-delete').on('click', handleDelete);
@@ -329,22 +374,86 @@
   }
 
   function populateBulanDropdown() {
-    const $select = $('#bulan');
+    const $select = $('#bulan, #bulan-manual');
+    $select.empty();
+    $select.append('<option value="">-- Pilih Bulan --</option>');
     Object.entries(BULAN_LIST).forEach(([key, value]) => {
       $select.append(`<option value="${key}">${value}</option>`);
     });
   }
 
-  function handleGenerate() {
-    const bulan = $('#bulan').val();
+  function populateModulajarWeeks() {
+    const $list = $('#modulajar-week-list');
+    $list.html('<div class="text-muted small"><i class="ri-loader-4-line ri-spin"></i> Memuat daftar pekan...</div>');
 
-    if (!bulan) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Perhatian',
-        text: 'Pilih bulan terlebih dahulu!'
-      });
-      return;
+    $.ajax({
+      url: BASE_URL + 'modulajar/ambil_data_modulajar',
+      type: 'POST',
+      dataType: 'json',
+      success: function(response) {
+        const data = response.data || [];
+        $list.empty();
+
+        if (data.length === 0) {
+          $list.html('<div class="text-muted small">Tidak ada data modul ajar (pekan) tersedia.</div>');
+          return;
+        }
+
+        data.forEach(function(item) {
+          let label = item.pekan ? `Pekan ${item.pekan}` : `Pekan #${item.id}`;
+          if (item.nama_semester) {
+            label += ` - ${item.nama_semester}`;
+          }
+          const tanggalInfo = item.dibuat_tanggal ? ` (${item.dibuat_tanggal})` : '';
+          const guruInfo = item.pembuat_nama ? ` — ${item.pembuat_nama}` : '';
+
+          $list.append(`
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="modulajar_ids[]" value="${item.id}" id="modulajar-${item.id}">
+              <label class="form-check-label" for="modulajar-${item.id}">
+                ${escapeHtml(label)}${escapeHtml(tanggalInfo)}${escapeHtml(guruInfo)}
+              </label>
+            </div>
+          `);
+        });
+      },
+      error: function() {
+        $list.html('<div class="text-danger small">Gagal memuat daftar pekan.</div>');
+      }
+    });
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function(m) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[m];
+    });
+  }
+
+  function handleGenerate() {
+    const mode = $('input[name="generate_mode"]:checked').val();
+    const modulajarIds = $('input[name="modulajar_ids[]"]:checked').map(function() {
+      return $(this).val();
+    }).get();
+    const bulan = $('#bulan-manual').val() || $('#bulan').val();
+
+    if (mode === 'manual') {
+      if (modulajarIds.length === 0) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Perhatian',
+          text: 'Pilih minimal satu pekan terlebih dahulu!'
+        });
+        return;
+      }
+    } else {
+      if (!bulan) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Perhatian',
+          text: 'Pilih bulan terlebih dahulu!'
+        });
+        return;
+      }
     }
 
     const $btn = $('#btn-confirm-generate');
@@ -355,6 +464,8 @@
       url: BASE_URL + 'laporan-bulanan/generate',
       type: 'POST',
       data: {
+        mode: mode,
+        modulajar_ids: modulajarIds,
         bulan: bulan
       },
       dataType: 'json',
